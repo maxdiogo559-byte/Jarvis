@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060a17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>JARVIS — Gemini Live</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    /* Fundo profundo estilo Gemini Live com brilho ambiental sutil */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 42%, #0c1733 0%, #060a17 52%, #02040a 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    /* Luz ambiente atrás do orbe que muda de cor conforme o estado */
+    #ambientGlow {
+      position: absolute;
+      width: min(86vw, 440px);
+      height: min(86vw, 440px);
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(139, 92, 246, 0.14) 45%, transparent 72%);
+      filter: blur(42px);
+      transition: transform 0.8s ease, opacity 0.8s ease, background 0.8s ease;
+      pointer-events: none;
+    }
+
+    /* Canvas interativo do orbe orgânico */
+    #orbCanvas {
+      width: min(68vw, 310px);
+      height: min(68vw, 310px);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #orbCanvas:active {
+      transform: scale(0.96);
+    }
+
+    /* Transição suave para textos de transcrição */
+    .fade-text {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    /* Ícones passivos da barra de status superior */
+    .status-icon {
+      transition: color 0.35s ease, opacity 0.35s ease, filter 0.35s ease, transform 0.35s ease;
+    }
+
+    .status-on {
+      color: #7dd3fc;
+      opacity: 1;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.65));
+    }
+
+    .status-off {
+      color: #475569;
+      opacity: 0.35;
+      filter: none;
+    }
+
+    /* Campo de entrada discreto para fallback sem botões */
+    #fallbackInput {
+      background: rgba(15, 23, 42, 0.35);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      caret-color: #38bdf8;
+    }
+
+    #fallbackInput:focus {
+      outline: none;
+      border-bottom-color: rgba(56, 189, 248, 0.7);
+      background: rgba(15, 23, 42, 0.55);
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between items-center px-5 py-4 sm:py-6">
+
+  <!-- Barra de Status Passiva Superior (Apenas indicadores visuais, sem cliques) -->
+  <header class="w-full max-w-xl flex flex-col items-center gap-2.5 z-10 pointer-events-none">
+    <div class="w-full flex items-center justify-between text-xs text-slate-400 px-1">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold tracking-[0.2em] text-[11px] text-sky-300/90">J.A.R.V.I.S</span>
+        <span class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-slate-300/80 border border-white/10">Live</span>
+      </div>
+      <span id="statusClock" class="font-mono text-[11px] text-slate-400">--:--</span>
+    </div>
+
+    <!-- Ícones de módulos do celular simulado (passivos) -->
+    <div class="flex items-center justify-center gap-3.5 sm:gap-5 px-4 py-2 rounded-full bg-white/[0.03] border border-white/[0.07] backdrop-blur-md">
+      <!-- Wi-Fi -->
+      <div id="ind-wifi" class="status-icon status-on flex items-center gap-1" title="Wi-Fi">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+        </svg>
+      </div>
+      <!-- Bluetooth -->
+      <div id="ind-bluetooth" class="status-icon status-on flex items-center gap-1" title="Bluetooth">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11" />
+        </svg>
+      </div>
+      <!-- Lanterna -->
+      <div id="ind-torch" class="status-icon status-off flex items-center gap-1" title="Lanterna">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+        </svg>
+      </div>
+      <!-- Não Perturbe -->
+      <div id="ind-dnd" class="status-icon status-off flex items-center gap-1" title="Não Perturbe">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+        </svg>
+      </div>
+      <!-- Economia de Bateria -->
+      <div id="ind-battery" class="status-icon status-off flex items-center gap-1" title="Economia de Bateria">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+      </div>
+      <!-- Câmera -->
+      <div id="ind-camera" class="status-icon status-off flex items-center gap-1" title="Câmera">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+          <circle cx="12" cy="13" r="3" />
+        </svg>
+      </div>
+      <!-- Música / Mídia -->
+      <div id="ind-media" class="status-icon status-off flex items-center gap-1" title="Música">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+        </svg>
+      </div>
+      <!-- Alarmes -->
+      <div id="ind-alarm" class="status-icon status-on flex items-center gap-1" title="Alarmes">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+    </div>
+  </header>
+
+  <!-- Área Central: Orbe Fluido Estilo Gemini Live + Transcrição Minimalista -->
+  <main class="relative flex-1 w-full max-w-xl flex flex-col items-center justify-center gap-6 z-10">
+    <!-- Brilho ambiental dinâmico -->
+    <div id="ambientGlow"></div>
+
+    <!-- Esfera orgânica interativa (único gatilho de toque da interface) -->
+    <div class="relative flex items-center justify-center">
+      <canvas id="orbCanvas" aria-label="Orbe de voz JARVIS"></canvas>
+    </div>
+
+    <!-- Estado atual da voz -->
+    <div class="flex flex-col items-center text-center gap-3 px-4 max-w-md min-h-[116px]">
+      <span id="stateLabel" class="text-xs font-medium tracking-[0.18em] uppercase text-sky-300/90 fade-text">
+        Toque no orbe para falar
+      </span>
+
+      <!-- O que o usuário disse -->
+      <p id="userTranscript" class="text-sm sm:text-base text-slate-400 font-light italic min-h-[22px] fade-text">
+        &nbsp;
+      </p>
+
+      <!-- Resposta falada do JARVIS -->
+      <p id="jarvisTranscript" class="text-base sm:text-lg text-slate-100 font-normal leading-relaxed fade-text">
+        Olá. Sou o JARVIS. Posso conversar por voz e simular comandos do dispositivo.
+      </p>
+    </div>
+  </main>
+
+  <!-- Rodapé Minimalista: Linha discreta de texto (fallback sem botões) + aviso de simulação -->
+  <footer class="w-full max-w-md flex flex-col items-center gap-2.5 z-10">
+    <input
+      id="fallbackInput"
+      type="text"
+      autocomplete="off"
+      placeholder="Ou digite um comando e pressione Enter..."
+      class="w-full text-center text-xs sm:text-sm text-slate-200 placeholder-slate-500/80 py-2 px-3 rounded-lg transition"
+    />
+    <p class="text-[10px] sm:text-[11px] text-slate-500 text-center leading-tight">
+      Simulação web interativa • Assistente por voz • Alguns controles são apenas demonstrações
+    </p>
+  </footer>
+
+  <script>
+    /**
+     * JARVIS — Experiência Gemini Live (Voz Pura)
+     * Interface minimalista sem botões manuais, guiada por voz contínua em pt-BR
+     * e um orbe fluido animado em Canvas.
+     */
+
+    // Estado simulado dos recursos do celular
+    const deviceState = {
+      wifi: true,
+      bluetooth: true,
+      torch: false,
+      dnd: false,
+      battery: false,
+      camera: false,
+      media: false,
+      alarm: true,
+    };
+
+    // Estados possíveis da IA: 'idle' | 'listening' | 'processing' | 'speaking'
+    let aiState = 'idle';
+    let continuousConversation = false;
+    let isSpeakingNow = false;
+    let restartTimer = null;
+
+    // Elementos da interface
+    const orbCanvas = document.getElementById('orbCanvas');
+    const ctx = orbCanvas.getContext('2d');
+    const ambientGlow = document.getElementById('ambientGlow');
+    const stateLabel = document.getElementById('stateLabel');
+    const userTranscript = document.getElementById('userTranscript');
+    const jarvisTranscript = document.getElementById('jarvisTranscript');
+    const statusClock = document.getElementById('statusClock');
+    const fallbackInput = document.getElementById('fallbackInput');
+
+    // Atualiza relógio no topo
+    function updateClock() {
+      const now = new Date();
+      statusClock.textContent = now.toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+    updateClock();
+    setInterval(updateClock, 10000);
+
+    // Sincroniza os ícones passivos na barra superior
+    function syncStatusIndicators() {
+      Object.keys(deviceState).forEach((key) => {
+        const el = document.getElementById(`ind-${key}`);
+        if (!el) return;
+        if (deviceState[key]) {
+          el.classList.add('status-on');
+          el.classList.remove('status-off');
+        } else {
+          el.classList.add('status-off');
+          el.classList.remove('status-on');
+        }
+      });
+    }
+    syncStatusIndicators();
+
+    // Atualiza visual e rótulo conforme o estado da IA
+    function setAIState(nextState, customLabel = null) {
+      aiState = nextState;
+
+      const labels = {
+        idle: 'Toque no orbe para falar',
+        listening: 'Ouvindo...',
+        processing: 'Processando...',
+        speaking: 'Falando...',
+      };
+
+      stateLabel.textContent = customLabel || labels[nextState] || '';
+
+      if (nextState === 'listening') {
+        ambientGlow.style.background =
+          'radial-gradient(circle, rgba(34, 211, 238, 0.34) 0%, rgba(59, 130, 246, 0.22) 48%, transparent 72%)';
+        ambientGlow.style.transform = 'scale(1.12)';
+      } else if (nextState === 'processing') {
+        ambientGlow.style.background =
+          'radial-gradient(circle, rgba(168, 85, 247, 0.34) 0%, rgba(56, 189, 248, 0.22) 48%, transparent 72%)';
+        ambientGlow.style.transform = 'scale(1.04)';
+      } else if (nextState === 'speaking') {
+        ambientGlow.style.background =
+          'radial-gradient(circle, rgba(96, 165, 250, 0.38) 0%, rgba(192, 132, 252, 0.26) 48%, transparent 74%)';
+        ambientGlow.style.transform = 'scale(1.18)';
+      } else {
+        ambientGlow.style.background =
+          'radial-gradient(circle, rgba(56, 189, 248, 0.18) 0%, rgba(139, 92, 246, 0.12) 45%, transparent 72%)';
+        ambientGlow.style.transform = 'scale(0.96)';
+      }
+    }
+
+    /**
+     * Motor gráfico do Orbe Fluido (Canvas 2D)
+     * Desenha camadas orgânicas sobrepostas com deformação senoidal suave
+     * que responde dinamicamente ao estado atual (Ouvindo, Processando, Falando).
+     */
+    let canvasSize = 300;
+    function resizeOrbCanvas() {
+      const rect = orbCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvasSize = Math.max(180, rect.width || 280);
+      orbCanvas.width = canvasSize * dpr;
+      orbCanvas.height = canvasSize * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resizeOrbCanvas();
+    window.addEventListener('resize', resizeOrbCanvas);
+
+    // Parâmetros interpolados para transições suaves entre estados
+    const visualParams = {
+      speed: 1.0,
+      morphAmp: 5.0,
+      radiusScale: 0.31,
+      hueShift: 0,
+    };
+
+    function renderOrb(timeMs) {
+      const t = timeMs * 0.001;
+
+      // Define alvos de animação conforme o estado
+      let targetSpeed = 1.1;
+      let targetAmp = 5.5;
+      let targetRadius = 0.30;
+      let targetHue = 0;
+
+      if (aiState === 'listening') {
+        targetSpeed = 2.4;
+        targetAmp = 11.5;
+        targetRadius = 0.335;
+        targetHue = -10;
+      } else if (aiState === 'processing') {
+        targetSpeed = 4.2;
+        targetAmp = 9.0;
+        targetRadius = 0.315;
+        targetHue = 45;
+      } else if (aiState === 'speaking') {
+        // Pulso rítmico simulando modulação de voz
+        const speechPulse = Math.sin(t * 11) * 0.5 + Math.sin(t * 17.3) * 0.35 + 0.5;
+        targetSpeed = 2.8;
+        targetAmp = 10 + speechPulse * 11;
+        targetRadius = 0.33 + speechPulse * 0.032;
+        targetHue = 18;
+      }
+
+      // Interpolação suave (lerp)
+      visualParams.speed += (targetSpeed - visualParams.speed) * 0.07;
+      visualParams.morphAmp += (targetAmp - visualParams.morphAmp) * 0.08;
+      visualParams.radiusScale += (targetRadius - visualParams.radiusScale) * 0.08;
+      visualParams.hueShift += (targetHue - visualParams.hueShift) * 0.06;
+
+      ctx.clearRect(0, 0, canvasSize, canvasSize);
+      const cx = canvasSize / 2;
+      const cy = canvasSize / 2;
+      const baseR = canvasSize * visualParams.radiusScale;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Três pétalas/camadas orgânicas translúcidas girando em sentidos distintos
+      const layers = [
+        {
+          phase: 0,
+          freq1: 3,
+          freq2: 5,
+          rotSpeed: 0.45,
+          colors: ['rgba(56, 189, 248, 0.75)', 'rgba(99, 102, 241, 0.15)'],
+        },
+        {
+          phase: 2.1,
+          freq1: 4,
+          freq2: 3,
+          rotSpeed: -0.38,
+          colors: ['rgba(168, 85, 247, 0.68)', 'rgba(14, 165, 233, 0.12)'],
+        },
+        {
+          phase: 4.2,
+          freq1: 2,
+          freq2: 4,
+          rotSpeed: 0.62,
+          colors: ['rgba(224, 242, 254, 0.65)', 'rgba(56, 189, 248, 0.1)'],
+        },
+      ];
+
+      layers.forEach((layer, idx) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * layer.rotSpeed * visualParams.speed * 0.45 + layer.phase);
+
+        const grad = ctx.createRadialGradient(0, 0, baseR * 0.1, 0, 0, baseR * 1.25);
+        grad.addColorStop(0, layer.colors[0]);
+        grad.addColorStop(1, layer.colors[1]);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+
+        const steps = 96;
+        for (let i = 0; i <= steps; i++) {
+          const angle = (i / steps) * Math.PI * 2;
+          const wave1 = Math.sin(angle * layer.freq1 + t * visualParams.speed + layer.phase);
+          const wave2 = Math.cos(angle * layer.freq2 - t * visualParams.speed * 1.3);
+          const r = baseR + (wave1 * 0.6 + wave2 * 0.4) * visualParams.morphAmp;
+
+          const x = Math.cos(angle) * r;
+          const y = Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Núcleo luminoso central
+      const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, baseR * 0.85);
+      coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+      coreGrad.addColorStop(0.45, 'rgba(125, 211, 252, 0.35)');
+      coreGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+      requestAnimationFrame(renderOrb);
+    }
+    requestAnimationFrame(renderOrb);
+
+    /**
+     * Síntese de Voz (speechSynthesis) em português (pt-BR)
+     * Ao terminar de falar, retoma automaticamente a escuta contínua se ativa.
+     */
+    function speakAndResume(text) {
+      jarvisTranscript.textContent = text;
+      setAIState('speaking');
+
+      if (!('speechSynthesis' in window)) {
+        setTimeout(() => {
+          finishSpeaking();
+        }, Math.min(3500, Math.max(1400, text.length * 48)));
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = 'pt-BR';
+        utterance.rate = 1.04;
+        utterance.pitch = 1.02;
+
+        // Tenta selecionar uma voz natural em português do Brasil
+        const voices = window.speechSynthesis.getVoices();
+        const ptVoice =
+          voices.find((v) => v.lang.toLowerCase().includes('pt-br') && v.name.toLowerCase().includes('google')) ||
+          voices.find((v) => v.lang.toLowerCase().includes('pt-br')) ||
+          voices.find((v) => v.lang.toLowerCase().startsWith('pt'));
+        if (ptVoice) utterance.voice = ptVoice;
+
+        isSpeakingNow = true;
+
+        utterance.onend = () => {
+          isSpeakingNow = false;
+          finishSpeaking();
+        };
+
+        utterance.onerror = () => {
+          isSpeakingNow = false;
+          finishSpeaking();
+        };
+
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        isSpeakingNow = false;
+        finishSpeaking();
+      }
+    }
+
+    function finishSpeaking() {
+      if (continuousConversation && recognition) {
+        setAIState('listening');
+        scheduleRecognitionStart(280);
+      } else {
+        setAIState('idle');
+      }
+    }
+
+    /**
+     * Interpretador de Linguagem Natural em Português (pt-BR)
+     * Reconhece variações naturais para controlar todos os recursos simulados
+     * e mantém diálogo fluido estilo assistente pessoal.
+     */
+    function handleNaturalCommand(rawText) {
+      const cleaned = rawText.trim();
+      if (!cleaned) return;
+
+      userTranscript.textContent = `“${cleaned}”`;
+      setAIState('processing');
+
+      const text = cleaned
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+
+      // Detecção flexível de intenção de ligar/ativar ou desligar/desativar
+      const wantsOff =
+        /\b(desativ\w*|deslig\w*|apag\w*|fech\w*|paus\w*|par\w*|silenci\w*|tir\w*|off)\b/.test(text);
+      const wantsOn =
+        /\b(ativ\w*|lig\w*|acend\w*|abr\w*|toc\w*|inici\w*|habilit\w*|coloc\w*|on)\b/.test(text);
+
+      // 1. Comandos globais: ativar tudo / desativar tudo
+      if (
+        text.includes('tudo') ||
+        text.includes('todos os') ||
+        text.includes('modo completo') ||
+        text.includes('modo economico total')
+      ) {
+        const enableAll = text.includes('modo economico total') ? false : !wantsOff;
+        deviceState.wifi = enableAll;
+        deviceState.bluetooth = enableAll;
+        deviceState.torch = enableAll;
+        deviceState.dnd = enableAll;
+        deviceState.battery = enableAll;
+        deviceState.camera = enableAll;
+        deviceState.media = enableAll;
+        deviceState.alarm = enableAll;
+        syncStatusIndicators();
+
+        const reply = enableAll
+          ? 'Pronto. Ativei todos os módulos do sistema: Wi-Fi, Bluetooth, lanterna, não perturbe, economia de bateria, câmera, mídia e alarmes.'
+          : 'Tudo desligado. Desativei todos os módulos e conexões simuladas do dispositivo.';
+        setTimeout(() => speakAndResume(reply), 320);
+        return;
+      }
+
+      // 2. Wi-Fi / Internet
+      if (/\b(wi-?fi|wifi|internet|rede)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.wifi;
+        deviceState.wifi = next;
+        syncStatusIndicators();
+        setTimeout(
+          () => speakAndResume(next ? 'Demonstração: Wi-Fi marcado como ativo na interface.' : 'Demonstração: Wi-Fi marcado como desligado na interface.'),
+          260
+        );
+        return;
+      }
+
+      // 3. Bluetooth
+      if (/\b(bluetooth|pareamento)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.bluetooth;
+        deviceState.bluetooth = next;
+        syncStatusIndicators();
+        setTimeout(
+          () => speakAndResume(next ? 'Demonstração: Bluetooth marcado como ativo na interface.' : 'Demonstração: Bluetooth marcado como desligado na interface.'),
+          260
+        );
+        return;
+      }
+
+      // 4. Lanterna / Flash
+      if (/\b(lanterna|flash|luz)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.torch;
+        deviceState.torch = next;
+        syncStatusIndicators();
+        setTimeout(
+          () => speakAndResume(next ? 'A lanterna foi marcada como ativa na demonstração. O flash real não foi acionado.' : 'A lanterna foi marcada como desligada na demonstração.'),
+          260
+        );
+        return;
+      }
+
+      // 5. Não Perturbe / Silencioso
+      if (/\b(nao perturbe|silencioso|silenciar|notificacoes)\b/.test(text)) {
+        // "silenciar celular" ativa o Não Perturbe; "desativar modo silencioso" desativa
+        let next;
+        if (text.includes('desativ') || text.includes('deslig') || text.includes('tirar')) {
+          next = false;
+        } else if (text.includes('silenciar') || wantsOn) {
+          next = true;
+        } else {
+          next = !deviceState.dnd;
+        }
+        deviceState.dnd = next;
+        syncStatusIndicators();
+        setTimeout(
+          () =>
+            speakAndResume(
+              next
+                ? 'Modo Não Perturbe ativado. Suas notificações estão silenciadas.'
+                : 'Modo Não Perturbe desativado.'
+            ),
+          260
+        );
+        return;
+      }
+
+      // 6. Economia de Bateria
+      if (/\b(economia|bateria|energia)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.battery;
+        deviceState.battery = next;
+        syncStatusIndicators();
+        setTimeout(
+          () =>
+            speakAndResume(
+              next
+                ? 'Economia de bateria ativada.'
+                : 'Modo de economia de bateria desativado.'
+            ),
+          260
+        );
+        return;
+      }
+
+      // 7. Câmera
+      if (/\b(camera|foto)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.camera;
+        deviceState.camera = next;
+        syncStatusIndicators();
+        setTimeout(
+          () => speakAndResume(next ? 'A câmera foi marcada como ativa na demonstração. Nenhuma câmera real foi aberta.' : 'A câmera foi marcada como desligada na demonstração.'),
+          260
+        );
+        return;
+      }
+
+      // 8. Música / Mídia
+      if (/\b(musica|som|audio|midia|playlist)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.media;
+        deviceState.media = next;
+        syncStatusIndicators();
+        setTimeout(
+          () => speakAndResume(next ? 'Mídia marcada como ativa na demonstração. Nenhuma música foi iniciada.' : 'Mídia marcada como pausada na demonstração.'),
+          260
+        );
+        return;
+      }
+
+      // 9. Alarmes / Despertador
+      if (/\b(alarme|despertador|lembrete)\b/.test(text)) {
+        const next = wantsOff ? false : wantsOn ? true : !deviceState.alarm;
+        deviceState.alarm = next;
+        syncStatusIndicators();
+        setTimeout(
+          () => speakAndResume(next ? 'Alarmes ativados.' : 'Alarmes desativados.'),
+          260
+        );
+        return;
+      }
+
+      // 10. Consultas de conversação natural (hora, status, saudações, encerrar escuta)
+      if (/\b(que horas|hora atual|horas sao)\b/.test(text)) {
+        const nowStr = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        setTimeout(() => speakAndResume(`Agora são ${nowStr}.`), 260);
+        return;
+      }
+
+      if (/\b(status|como esta|relatorio|resumo)\b/.test(text)) {
+        const activeNames = [];
+        if (deviceState.wifi) activeNames.push('Wi-Fi');
+        if (deviceState.bluetooth) activeNames.push('Bluetooth');
+        if (deviceState.torch) activeNames.push('lanterna');
+        if (deviceState.dnd) activeNames.push('não perturbe');
+        if (deviceState.battery) activeNames.push('economia de bateria');
+        if (deviceState.camera) activeNames.push('câmera');
+        if (deviceState.media) activeNames.push('música');
+        if (deviceState.alarm) activeNames.push('alarmes');
+
+        const summary =
+          activeNames.length > 0
+            ? `No momento estão ativos: ${activeNames.join(', ')}.`
+            : 'Todos os módulos estão desligados no momento.';
+        setTimeout(() => speakAndResume(summary), 280);
+        return;
+      }
+
+      if (/\b(oi|ola|e ai|bom dia|boa tarde|boa noite|jarvis)\b/.test(text)) {
+        setTimeout(
+          () =>
+            speakAndResume(
+              'Olá! Estou ouvindo. Você pode pedir para ativar ou desativar tudo, Wi-Fi, lanterna, música ou qualquer módulo.'
+            ),
+          260
+        );
+        return;
+      }
+
+      if (/\b(parar escuta|dispensado|tchau|ate logo|encerrar)\b/.test(text)) {
+        continuousConversation = false;
+        if (recognition) {
+          try { recognition.stop(); } catch (e) {}
+        }
+        setTimeout(() => speakAndResume('Certo. Toque no orbe quando precisar de mim novamente.'), 240);
+        return;
+      }
+
+      // Resposta conversacional padrão quando o comando não mapeia para um módulo específico
+      setTimeout(
+        () =>
+          speakAndResume(
+            'Entendi. Posso ativar ou desativar tudo, Wi-Fi, Bluetooth, lanterna, não perturbe, bateria, câmera, música ou alarmes. O que deseja fazer?'
+          ),
+        300
+      );
+    }
+
+    /**
+     * Reconhecimento de Voz Contínuo (Web Speech API - pt-BR)
+     */
+    const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    let recognition = null;
+
+    function scheduleRecognitionStart(delayMs = 200) {
+      if (restartTimer) clearTimeout(restartTimer);
+      restartTimer = setTimeout(() => {
+        if (!continuousConversation || isSpeakingNow || !recognition) return;
+        try {
+          recognition.start();
+        } catch (err) {
+          // Ignora caso já esteja em execução
+        }
+      }, delayMs);
+    }
+
+    function setupVoiceRecognition() {
+      if (!SpeechRecognitionAPI) {
+        setAIState('idle', 'Voz indisponível neste navegador — digite abaixo');
+        return;
+      }
+
+      recognition = new SpeechRecognitionAPI();
+      recognition.lang = 'pt-BR';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        if (!isSpeakingNow) {
+          setAIState('listening');
+        }
+      };
+
+      recognition.onresult = (event) => {
+        let interimText = '';
+        let finalText = '';
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalText += piece;
+          } else {
+            interimText += piece;
+          }
+        }
+
+        if (interimText.trim()) {
+          userTranscript.textContent = `“${interimText.trim()}...”`;
+        }
+
+        if (finalText.trim()) {
+          handleNaturalCommand(finalText.trim());
+        }
+      };
+
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          continuousConversation = false;
+          setAIState('idle', 'Microfone bloqueado — use o campo abaixo');
+          return;
+        }
+        // Em caso de silêncio ('no-speech') ou erro transitório, mantém o loop ativo
+        if (continuousConversation && !isSpeakingNow) {
+          scheduleRecognitionStart(350);
+        } else if (!isSpeakingNow) {
+          setAIState('idle');
+        }
+      };
+
+      recognition.onend = () => {
+        if (continuousConversation && !isSpeakingNow && aiState !== 'processing') {
+          scheduleRecognitionStart(260);
+        } else if (!continuousConversation && !isSpeakingNow && aiState !== 'processing') {
+          setAIState('idle');
+        }
+      };
+    }
+
+    setupVoiceRecognition();
+
+    // Tenta iniciar automaticamente ao carregar; se o navegador exigir gesto, aguarda toque no orbe
+    window.addEventListener('load', () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.getVoices();
+      }
+      if (recognition) {
+        try {
+          continuousConversation = true;
+          recognition.start();
+        } catch (err) {
+          continuousConversation = false;
+          setAIState('idle');
+        }
+      }
+    });
+
+    // O orbe é o único gatilho de toque para iniciar ou pausar a conversa contínua por voz
+    orbCanvas.addEventListener('click', () => {
+      if (!recognition) {
+        fallbackInput.focus();
+        return;
+      }
+
+      if (continuousConversation) {
+        continuousConversation = false;
+        if (restartTimer) clearTimeout(restartTimer);
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        isSpeakingNow = false;
+        try { recognition.stop(); } catch (e) {}
+        setAIState('idle');
+      } else {
+        continuousConversation = true;
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        isSpeakingNow = false;
+        setAIState('listening');
+        scheduleRecognitionStart(60);
+      }
+    });
+
+    // Fallback discreto via teclado (Enter) sem botões na tela
+    fallbackInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = fallbackInput.value.trim();
+        if (!val) return;
+        fallbackInput.value = '';
+        handleNaturalCommand(val);
+      }
+    });
+  </script>
+</body>
+</html>
